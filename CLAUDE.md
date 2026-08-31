@@ -55,9 +55,9 @@ Use `create_navigator()` factory function for standard usage:
 from bpmn_lib.navigator.navigator_factory import create_navigator
 
 navigator = create_navigator(
-    schema_file="path/to/schema.md",      # Table definitions, constraints
+    skill_dir="path/to/skill",            # Holds bpmn-schema.md, bpmn-hierarchy.md, rules/
     data_file="path/to/data.md",          # BPMN element instances
-    hierarchy_file="path/to/hierarchy.md", # Parent-child relationships
+    validation_level="basic",             # basic, spec_v2, best_practice, personal
     report_target="path/to/logs",         # Optional: str (dir) or TextIO for validation reports
 )
 ```

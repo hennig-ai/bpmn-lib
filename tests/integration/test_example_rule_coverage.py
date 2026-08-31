@@ -76,12 +76,10 @@ class TestRuleCoverageExample:
         metadata_dir = _require_metadata()
 
         create_navigator(
-            schema_file=str(metadata_dir / "bpmn-schema.md"),
+            skill_dir=str(metadata_dir),
             data_file=str(_EXAMPLE_MODEL),
-            hierarchy_file=str(metadata_dir / "bpmn-hierarchy.md"),
-            report_target=str(tmp_path),
-            rules_dir=str(metadata_dir / "rules"),
             validation_level="best_practice",
+            report_target=str(tmp_path),
         )
 
     def test_every_rule_is_evaluated_at_least_once(self, tmp_path: Path) -> None:
@@ -89,9 +87,9 @@ class TestRuleCoverageExample:
         metadata_dir = _require_metadata()
 
         navigator = create_navigator(
-            schema_file=str(metadata_dir / "bpmn-schema.md"),
+            skill_dir=str(metadata_dir),
             data_file=str(_EXAMPLE_MODEL),
-            hierarchy_file=str(metadata_dir / "bpmn-hierarchy.md"),
+            validation_level="best_practice",
             report_target=str(tmp_path),
         )
         rules = _collect_rules(build_rule_store(str(metadata_dir / "rules"), navigator))

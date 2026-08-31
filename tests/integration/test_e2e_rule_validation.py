@@ -135,8 +135,8 @@ class TestNewRuleTakesEffect:
 
         # Phase 1: No error — rule applies to end_event, none exist
         result = create_navigator(
-            schema_file="s.md", data_file="d.md", hierarchy_file="h.md",
-            rules_dir=str(rules_dir), validation_level="basic",
+            skill_dir=str(tmp_path), data_file="d.md",
+            validation_level="basic",
         )
         assert result is mock_nav
 
@@ -152,8 +152,8 @@ class TestNewRuleTakesEffect:
         # No Python code changed — re-call with same parameters
         with pytest.raises(Exception, match="BPMN-Regelvalidierung fehlgeschlagen"):
             create_navigator(
-                schema_file="s.md", data_file="d.md", hierarchy_file="h.md",
-                rules_dir=str(rules_dir), validation_level="basic",
+                skill_dir=str(tmp_path), data_file="d.md",
+                validation_level="basic",
             )
 
 
@@ -198,8 +198,8 @@ class TestAllColumnsPresent:
 
         with pytest.raises(Exception, match="BPMN-Regelvalidierung fehlgeschlagen"):
             create_navigator(
-                schema_file="s.md", data_file="d.md", hierarchy_file="h.md",
-                rules_dir=str(rules_dir), validation_level="basic",
+                skill_dir=str(tmp_path), data_file="d.md",
+                validation_level="basic",
                 report_target=str(report_dir),
             )
 
@@ -235,8 +235,8 @@ class TestBasicLevelFiltering:
 
         with pytest.raises(Exception, match="BPMN-Regelvalidierung fehlgeschlagen"):
             create_navigator(
-                schema_file="s.md", data_file="d.md", hierarchy_file="h.md",
-                rules_dir=str(rules_dir), validation_level="basic",
+                skill_dir=str(tmp_path), data_file="d.md",
+                validation_level="basic",
                 report_target=str(report_dir),
             )
 
@@ -272,8 +272,8 @@ class TestSpecV2LevelFiltering:
 
         with pytest.raises(Exception, match="BPMN-Regelvalidierung fehlgeschlagen"):
             create_navigator(
-                schema_file="s.md", data_file="d.md", hierarchy_file="h.md",
-                rules_dir=str(rules_dir), validation_level="spec_v2",
+                skill_dir=str(tmp_path), data_file="d.md",
+                validation_level="spec_v2",
                 report_target=str(report_dir),
             )
 
@@ -309,8 +309,8 @@ class TestBestPracticeLevelFiltering:
 
         with pytest.raises(Exception, match="BPMN-Regelvalidierung fehlgeschlagen"):
             create_navigator(
-                schema_file="s.md", data_file="d.md", hierarchy_file="h.md",
-                rules_dir=str(rules_dir), validation_level="best_practice",
+                skill_dir=str(tmp_path), data_file="d.md",
+                validation_level="best_practice",
                 report_target=str(report_dir),
             )
 
@@ -361,8 +361,8 @@ class TestPersonalModeInclude:
         # Rule with personal="include" is executed — violation reported
         with pytest.raises(Exception, match="BPMN-Regelvalidierung fehlgeschlagen"):
             create_navigator(
-                schema_file="s.md", data_file="d.md", hierarchy_file="h.md",
-                rules_dir="dummy", validation_level="personal",
+                skill_dir="dummy", data_file="d.md",
+                validation_level="personal",
             )
 
 
@@ -405,8 +405,8 @@ class TestPersonalModeSkip:
 
         # Rule with personal="skip" is suppressed — no error
         result = create_navigator(
-            schema_file="s.md", data_file="d.md", hierarchy_file="h.md",
-            rules_dir="dummy", validation_level="personal",
+            skill_dir="dummy", data_file="d.md",
+            validation_level="personal",
         )
         assert result is mock_nav
 
@@ -451,8 +451,8 @@ class TestPersonalModeEmptyFallback:
         # Empty personal falls back to best_practice — rule included, violation reported
         with pytest.raises(Exception, match="BPMN-Regelvalidierung fehlgeschlagen"):
             create_navigator(
-                schema_file="s.md", data_file="d.md", hierarchy_file="h.md",
-                rules_dir="dummy", validation_level="personal",
+                skill_dir="dummy", data_file="d.md",
+                validation_level="personal",
             )
 
 
@@ -806,44 +806,14 @@ class TestFactoryIntegration:
         from bpmn_lib.navigator.navigator_factory import create_navigator
 
         nav = create_navigator(
-            schema_file="s.md", data_file="d.md", hierarchy_file="h.md",
-            rules_dir="rules", validation_level="basic",
+            skill_dir="skill_dir", data_file="d.md",
+            validation_level="basic",
         )
 
         # Verify build_rule_store was called with navigator
         mock_build_rule_store.assert_called_once()
         call_args = mock_build_rule_store.call_args
         assert call_args[0][1] == mock_nav  # Second argument is navigator
-        assert nav == mock_nav
-
-    @patch("bpmn_lib.navigator.navigator_factory.build_rule_store")
-    @patch("bpmn_lib.navigator.navigator_factory._validate_file_exists")
-    @patch("bpmn_lib.navigator.navigator_factory.MarkdownDocument")
-    @patch("bpmn_lib.navigator.navigator_factory.DatabaseSchemaParser")
-    @patch("bpmn_lib.navigator.navigator_factory.DatabaseBuilder")
-    @patch("bpmn_lib.navigator.navigator_factory.BPMNHierarchyNavigator")
-    def test_factory_skips_validation_when_no_rules(
-        self, mock_nav_cls, mock_builder_cls, mock_parser_cls, mock_md_cls,
-        mock_validate_file, mock_build_rule_store,
-    ):
-        """Test: Factory überspringt Rule-Validierung wenn rules_dir=None."""
-        mock_nav = _create_mock_navigator(
-            element_ids_by_type={"event": ["e1"]},
-            outgoing_flows={"e1": []},  # Würde gegen Regel verstoßen
-        )
-        mock_nav_cls.return_value = mock_nav
-        mock_builder_cls.return_value = MagicMock()
-        mock_parser_cls.return_value = MagicMock()
-
-        from bpmn_lib.navigator.navigator_factory import create_navigator
-
-        # Ohne rules_dir/validation_level sollte keine Regelvalidierung stattfinden
-        nav = create_navigator(
-            schema_file="s.md", data_file="d.md", hierarchy_file="h.md",
-        )
-
-        # build_rule_store sollte nie aufgerufen werden
-        mock_build_rule_store.assert_not_called()
         assert nav == mock_nav
 
     @patch("bpmn_lib.navigator.navigator_factory.build_rule_store")
@@ -890,6 +860,6 @@ class TestFactoryIntegration:
         # Sollte Exception werfen wegen e1 (Start Event ohne outgoing flow)
         with pytest.raises(Exception, match="BPMN-Regelvalidierung fehlgeschlagen"):
             create_navigator(
-                schema_file="s.md", data_file="d.md", hierarchy_file="h.md",
-                rules_dir="rules", validation_level="basic",
+                skill_dir="skill_dir", data_file="d.md",
+                validation_level="basic",
             )

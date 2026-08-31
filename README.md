@@ -30,11 +30,9 @@ pip install -e ".[dev]"
 from bpmn_lib.navigator.navigator_factory import create_navigator
 
 navigator = create_navigator(
-    schema_file="path/to/schema.md",
+    skill_dir="path/to/skill",
     data_file="path/to/data.md",
-    hierarchy_file="path/to/hierarchy.md",
-    log_dir="path/to/logs",
-    schema_name="My BPMN Schema"
+    validation_level="basic",
 )
 
 # Navigate sequence flows

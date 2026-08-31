@@ -76,8 +76,8 @@ class TestCreateNavigatorRaisesBPMNValidationError:
 
         with pytest.raises(BPMNValidationError, match="BPMN-Regelvalidierung fehlgeschlagen"):
             create_navigator(
-                schema_file="s.md", data_file="d.md", hierarchy_file="h.md",
-                rules_dir=str(rules_dir), validation_level="basic",
+                skill_dir=str(tmp_path), data_file="d.md",
+                validation_level="basic",
             )
 
     @patch("bpmn_lib.navigator.navigator_factory._validate_file_exists")
@@ -125,8 +125,8 @@ class TestCreateNavigatorRaisesBPMNValidationError:
 
         with pytest.raises(BPMNValidationError, match="Details siehe"):
             create_navigator(
-                schema_file="s.md", data_file="d.md", hierarchy_file="h.md",
-                rules_dir=str(rules_dir), validation_level="basic",
+                skill_dir=str(tmp_path), data_file="d.md",
+                validation_level="basic",
                 report_target=str(report_dir),
             )
 
@@ -155,40 +155,11 @@ class TestCreateNavigatorRaisesBPMNValidationError:
 
             with pytest.raises(Exception, match="Constraint-Validierung fehlgeschlagen") as exc_info:
                 create_navigator(
-                    schema_file="s.md", data_file="d.md", hierarchy_file="h.md",
+                    skill_dir="dummy_skill_dir", data_file="d.md",
+                    validation_level="basic",
                 )
 
             assert not isinstance(exc_info.value, BPMNValidationError)
-
-
-class TestCreateNavigatorValidationParams:
-    """Test the new rules_dir and validation_level parameters."""
-
-    def test_inconsistent_params_rules_dir_only_raises(self):
-        """rules_dir without validation_level raises ValueError."""
-        from bpmn_lib.navigator.navigator_factory import create_navigator
-
-        with pytest.raises((ValueError, Exception), match="rules_dir and validation_level"):
-            create_navigator(
-                schema_file="dummy.md",
-                data_file="dummy.md",
-                hierarchy_file="dummy.md",
-                rules_dir="/some/path",
-                validation_level=None,
-            )
-
-    def test_inconsistent_params_validation_level_only_raises(self):
-        """validation_level without rules_dir raises ValueError."""
-        from bpmn_lib.navigator.navigator_factory import create_navigator
-
-        with pytest.raises((ValueError, Exception), match="rules_dir and validation_level"):
-            create_navigator(
-                schema_file="dummy.md",
-                data_file="dummy.md",
-                hierarchy_file="dummy.md",
-                rules_dir=None,
-                validation_level="basic",
-            )
 
 
 class TestValidationInitExports:

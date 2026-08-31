@@ -72,10 +72,8 @@ class TestCreateNavigatorWithValidation:
         from bpmn_lib.navigator.navigator_factory import create_navigator
 
         result = create_navigator(
-            schema_file="schema.md",
+            skill_dir=str(tmp_path),
             data_file="data.md",
-            hierarchy_file="hierarchy.md",
-            rules_dir=str(rules_dir),
             validation_level="basic",
         )
         assert result is mock_nav
@@ -117,10 +115,8 @@ class TestCreateNavigatorFailingRules:
 
         with pytest.raises(Exception, match="BPMN-Regelvalidierung fehlgeschlagen"):
             create_navigator(
-                schema_file="schema.md",
+                skill_dir=str(tmp_path),
                 data_file="data.md",
-                hierarchy_file="hierarchy.md",
-                rules_dir=str(rules_dir),
                 validation_level="basic",
                 report_target=str(report_dir),
             )
@@ -158,51 +154,11 @@ class TestCreateNavigatorFailingWithoutReport:
 
         with pytest.raises(Exception, match="BPMN-Regelvalidierung fehlgeschlagen.*Fehler"):
             create_navigator(
-                schema_file="schema.md",
+                skill_dir=str(tmp_path),
                 data_file="data.md",
-                hierarchy_file="hierarchy.md",
-                rules_dir=str(rules_dir),
                 validation_level="basic",
                 report_target=None,
             )
-
-
-class TestCreateNavigatorSkipsValidation:
-    """TC-075: create_navigator both params None — skip validation."""
-
-    @patch("bpmn_lib.navigator.navigator_factory._validate_file_exists")
-    @patch("bpmn_lib.navigator.navigator_factory.MarkdownDocument")
-    @patch("bpmn_lib.navigator.navigator_factory.DatabaseSchemaParser")
-    @patch("bpmn_lib.navigator.navigator_factory.DatabaseBuilder")
-    @patch("bpmn_lib.navigator.navigator_factory.BPMNHierarchyNavigator")
-    def test_both_none_skips_validation(
-        self, mock_nav_cls, mock_builder_cls, mock_parser_cls, mock_md_cls,
-        mock_validate_file, tmp_path: Path,
-    ):
-        # Mock navigator that would fail validation if it ran
-        mock_nav = _create_mock_navigator(
-            element_ids_by_type={"start_event": ["se1"]},
-            outgoing_flows={"se1": []},  # would fail COUNT(outgoing_flows) >= 1
-        )
-        mock_nav_cls.return_value = mock_nav
-
-        mock_builder = MagicMock()
-        mock_builder_cls.return_value = mock_builder
-
-        mock_parser = MagicMock()
-        mock_parser_cls.return_value = mock_parser
-
-        from bpmn_lib.navigator.navigator_factory import create_navigator
-
-        # Should succeed even though BPMN data would violate rules
-        result = create_navigator(
-            schema_file="schema.md",
-            data_file="data.md",
-            hierarchy_file="hierarchy.md",
-            rules_dir=None,
-            validation_level=None,
-        )
-        assert result is mock_nav
 
 
 def _create_exists_is_default_rule_file(rules_dir: Path) -> None:
@@ -255,10 +211,8 @@ class TestCountRuleViaNavigator:
         from bpmn_lib.navigator.navigator_factory import create_navigator
 
         result = create_navigator(
-            schema_file="schema.md",
+            skill_dir=str(tmp_path),
             data_file="data.md",
-            hierarchy_file="hierarchy.md",
-            rules_dir=str(rules_dir),
             validation_level="basic",
         )
         assert result is mock_nav
@@ -296,10 +250,8 @@ class TestExistsRuleWithIsDefault:
 
         # No error when gateway has default outgoing flow
         result = create_navigator(
-            schema_file="schema.md",
+            skill_dir=str(tmp_path),
             data_file="data.md",
-            hierarchy_file="hierarchy.md",
-            rules_dir=str(rules_dir),
             validation_level="basic",
         )
         assert result is mock_nav
@@ -337,10 +289,8 @@ class TestFlowObjectTypeSelection:
         from bpmn_lib.navigator.navigator_factory import create_navigator
 
         result = create_navigator(
-            schema_file="schema.md",
+            skill_dir=str(tmp_path),
             data_file="data.md",
-            hierarchy_file="hierarchy.md",
-            rules_dir=str(rules_dir),
             validation_level="basic",
         )
         assert result is mock_nav
