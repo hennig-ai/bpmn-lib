@@ -1,4 +1,7 @@
-nulltxt.txt
+nulltxt*.txt
+out.txt
+err.txt
+pyright_*.txt
 venv/
 .claude/
 .vscode/
