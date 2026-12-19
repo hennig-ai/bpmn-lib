@@ -37,7 +37,7 @@ jobs:
       - name: Security audit dependencies
         run: |
           pip install pip-audit
-          pip-audit
+          pip-audit .
 
   bump-version:
     needs: test
