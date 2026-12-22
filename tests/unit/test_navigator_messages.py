@@ -64,6 +64,8 @@ def _make_navigator(
         element_attrs: Element ID -> attributes, as get_element_attribute would return
     """
     navigator = Mock(spec=BPMNHierarchyNavigator)
+    # The test data uses three-digit ids ("025"); _format_db_internal_id pads ints to this width
+    navigator.m_id_width = 3
 
     mock_tables = {name: _make_table(rows) for name, rows in tables.items()}
 

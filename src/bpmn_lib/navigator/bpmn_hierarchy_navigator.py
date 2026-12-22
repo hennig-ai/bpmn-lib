@@ -97,6 +97,8 @@ class BPMNHierarchyNavigator:
 
     _FLOW_OBJECT_TABLES: List[str] = [TBL_ACTIVITY, TBL_EVENT, TBL_GATEWAY]
 
+    _INTEGER_TYPES: Tuple[str, ...] = ("INTEGER", "INT", "BIGINT")
+
     #def __init__(self):
     def __init__(self, val_result: ValidationResult, database: DatabaseInstance, hierarchy_doc: MarkdownDocument):
         """Konstruktor."""
@@ -104,6 +106,9 @@ class BPMNHierarchyNavigator:
         # Referenzen
         self.m_database = database
         self.m_val_result = val_result
+
+        # ID-Breite des Modells (3 bei aelteren, 4 bei neuen Modellen), fuer int -> str
+        self.m_id_width: Optional[int] = self._determine_id_width()
 
         # Member-Variablen für Hierarchie-Struktur
         self.m_parent_to_children: Dict[str, List[str]] = {}  # parent -> [child1, child2, ...]
@@ -513,7 +518,7 @@ class BPMNHierarchyNavigator:
 
         Args:
             process_id: ID des Prozesses (int oder str).
-                        Bei int wird automatisch auf 3 Stellen formatiert (1 -> "001")
+                        Bei int wird auf die ID-Breite des Modells aufgefuellt (1 -> "001" bzw. "0001")
 
         Returns:
             Name des Prozesses
@@ -530,27 +535,92 @@ class BPMNHierarchyNavigator:
 
         return iterator.value("name")
 
+    def _determine_id_width(self) -> Optional[int]:
+        """
+        Ermittelt die ID-Breite des Modells.
+
+        Die Breite ist die Laenge der kuerzesten ID in den INTEGER-Primaerschluesseln
+        aller Tabellen. Neue Modelle schreiben ihre IDs vierstellig ("0001"), aeltere
+        dreistellig ("001"). Bestehende Modelle werden nie umgeschrieben: Eine Zahl,
+        die mehr Stellen braucht, wird voll ausgeschrieben ("1000" in einem
+        dreistelligen Modell). Deshalb gibt die kuerzeste ID die Breite an und nicht
+        die laengste.
+
+        Returns:
+            Die Breite, oder None wenn das Modell keine INTEGER-Primaerschluessel-Werte
+            enthaelt. Dann kann keine als int uebergebene ID aufgeloest werden
+            (siehe _format_db_internal_id).
+        """
+        o_schema: DatabaseSchema = self.m_database.get_schema()
+        n_width: Optional[int] = None
+
+        for s_table_name in o_schema.get_table_names():
+            o_table_def = o_schema.get_table_definition(s_table_name)
+            l_pk_columns: List[str] = o_table_def.get_primary_key_columns()
+
+            # Nur einspaltige Primaerschluessel sind IDs im Sinne des Modells
+            if len(l_pk_columns) != 1:
+                continue
+
+            s_pk_column: str = l_pk_columns[0]
+            o_column: Optional[ColumnDefinition] = o_table_def.get_column(s_pk_column)
+            if o_column is None:
+                log_and_raise(ValueError(
+                    f"Primaerschluessel-Spalte '{s_pk_column}' fehlt in der Definition von '{s_table_name}'"
+                ))
+                return None
+
+            if o_column.get_data_type().upper() not in self._INTEGER_TYPES:
+                continue
+
+            o_iterator = self.m_database.get_table(s_table_name).create_iterator()
+            while not o_iterator.is_empty():
+                s_value: str = str(o_iterator.value(s_pk_column)).strip()
+                if s_value == "":
+                    log_and_raise(ValueError(
+                        f"Leerer Primaerschluessel '{s_pk_column}' in Tabelle '{s_table_name}', "
+                        f"Zeile {o_iterator.position()}"
+                    ))
+                if n_width is None or len(s_value) < n_width:
+                    n_width = len(s_value)
+                o_iterator.pp()
+
+        return n_width
+
     def _format_db_internal_id(self, db_id: Union[str, int]) -> str:
         """
-        Formatiert eine interne DB-ID als dreistelligen String mit fuehrenden Nullen.
+        Wandelt eine als int uebergebene DB-ID in den Text um, der im Modell steht.
 
-        Diese Methode wird intern verwendet um Integer-IDs in das
-        String-Format zu konvertieren, das in den Mappings verwendet wird.
+        Die Zahl wird mit fuehrenden Nullen auf die ID-Breite des Modells aufgefuellt
+        (siehe _determine_id_width). Zahlen, die mehr Stellen brauchen, bleiben
+        unveraendert. Ein str wird nicht veraendert: Er ist die ID genau so, wie sie
+        im Modell steht.
 
-        Beispiele:
-            1 -> "001"
-            20 -> "020"
-            123 -> "123"
-            "001" -> "001" (unveraendert)
+        Beispiele bei Breite 3 (aelteres Modell):
+            1 -> "001", 123 -> "123", 1000 -> "1000"
+        Beispiele bei Breite 4 (neues Modell):
+            1 -> "0001", 123 -> "0123", 1000 -> "1000"
+        Immer:
+            "001" -> "001", "0001" -> "0001" (unveraendert)
 
         Args:
             db_id: Interne DB-ID als int oder str
 
         Returns:
-            Formatierter String mit 3 Stellen und fuehrenden Nullen
+            Die ID als Text
+
+        Raises:
+            ValueError: Wenn ein int uebergeben wird, das Modell aber keine
+                INTEGER-Primaerschluessel enthaelt und die Breite daher unbekannt ist
         """
         if isinstance(db_id, int):
-            return f"{db_id:03d}"
+            if self.m_id_width is None:
+                log_and_raise(ValueError(
+                    f"ID {db_id} wurde als Zahl uebergeben, aber das Modell enthaelt keine "
+                    f"INTEGER-Primaerschluessel, aus denen sich die ID-Breite ergibt. "
+                    f"Die ID als Text uebergeben, so wie sie im Modell steht."
+                ))
+            return f"{db_id:0{self.m_id_width}d}"
         return str(db_id)
 
     def get_all_start_events(self, process_id: Union[str, int]) -> List[str]:
@@ -564,7 +634,7 @@ class BPMNHierarchyNavigator:
 
         Args:
             process_id: ID des Prozesses (int oder str).
-                        Bei int wird automatisch auf 3 Stellen formatiert (1 -> "001")
+                        Bei int wird auf die ID-Breite des Modells aufgefuellt (1 -> "001" bzw. "0001")
 
         Returns:
             Liste von Start-Event-IDs (leer wenn keine Start-Events gefunden)
@@ -631,7 +701,7 @@ class BPMNHierarchyNavigator:
 
         Args:
             bpmn_element_id: ID des Quell-Elements (int oder str).
-                             Bei int wird automatisch auf 3 Stellen formatiert (1 -> "001")
+                             Bei int wird auf die ID-Breite des Modells aufgefuellt (1 -> "001" bzw. "0001")
 
         Returns:
             Liste von OutgoingSequenceFlowInfo mit:
@@ -676,7 +746,7 @@ class BPMNHierarchyNavigator:
 
         Args:
             bpmn_element_id: ID des Ziel-Elements (int oder str).
-                             Bei int wird automatisch auf 3 Stellen formatiert (1 -> "001")
+                             Bei int wird auf die ID-Breite des Modells aufgefuellt (1 -> "001" bzw. "0001")
 
         Returns:
             Liste von IncomingSequenceFlowInfo mit:
@@ -759,7 +829,7 @@ class BPMNHierarchyNavigator:
 
         Args:
             bpmn_element_id: ID des sendenden Elements (int oder str).
-                             Bei int wird automatisch auf 3 Stellen formatiert (1 -> "001")
+                             Bei int wird auf die ID-Breite des Modells aufgefuellt (1 -> "001" bzw. "0001")
 
         Returns:
             Liste von OutgoingMessageFlowInfo mit:
@@ -802,7 +872,7 @@ class BPMNHierarchyNavigator:
 
         Args:
             bpmn_element_id: ID des empfangenden Elements (int oder str).
-                             Bei int wird automatisch auf 3 Stellen formatiert (1 -> "001")
+                             Bei int wird auf die ID-Breite des Modells aufgefuellt (1 -> "001" bzw. "0001")
 
         Returns:
             Liste von IncomingMessageFlowInfo mit:
@@ -841,7 +911,7 @@ class BPMNHierarchyNavigator:
 
         Args:
             message_definition_id: PK der message_definition (int oder str).
-                                   Bei int wird automatisch auf 3 Stellen formatiert
+                                   Bei int wird auf die ID-Breite des Modells aufgefuellt
 
         Returns:
             MessageDefinitionInfo mit message_definition_id, name und item_id
@@ -874,7 +944,7 @@ class BPMNHierarchyNavigator:
 
         Args:
             bpmn_element_id: bpmn_element_id eines Events (int oder str).
-                             Bei int wird automatisch auf 3 Stellen formatiert
+                             Bei int wird auf die ID-Breite des Modells aufgefuellt
 
         Returns:
             Liste mit 0 oder 1 MessageEventDefinitionInfo
@@ -922,7 +992,7 @@ class BPMNHierarchyNavigator:
 
         Args:
             bpmn_element_id: bpmn_element_id eines Events (int oder str).
-                             Bei int wird automatisch auf 3 Stellen formatiert
+                             Bei int wird auf die ID-Breite des Modells aufgefuellt
 
         Returns:
             MessageDefinitionInfo des referenzierten Nachrichtentyps.
@@ -972,7 +1042,7 @@ class BPMNHierarchyNavigator:
 
         Args:
             bpmn_element_id: ID des Elements (int oder str).
-                             Bei int wird automatisch auf 3 Stellen formatiert
+                             Bei int wird auf die ID-Breite des Modells aufgefuellt
             collaboration_id: Schraenkt Weg 3 auf die Pools einer Kollaboration ein.
                               None bedeutet: keine Einschraenkung
 
@@ -1071,7 +1141,7 @@ class BPMNHierarchyNavigator:
 
         Args:
             bpmn_element_id: ID des Elements (int oder str).
-                             Bei int wird automatisch auf 3 Stellen formatiert
+                             Bei int wird auf die ID-Breite des Modells aufgefuellt
 
         Returns:
             bpmn_process_id oder None, wenn das Element keinem Prozess angehoert
@@ -1099,7 +1169,7 @@ class BPMNHierarchyNavigator:
 
         Args:
             bpmn_element_id: ID des Elements (int oder str).
-                             Bei int wird automatisch auf 3 Stellen formatiert
+                             Bei int wird auf die ID-Breite des Modells aufgefuellt
 
         Returns:
             collaboration_id oder None, wenn das Element zu keinem Pool gehoert
@@ -1285,7 +1355,7 @@ class BPMNHierarchyNavigator:
 
         Args:
             bpmn_element_id: ID des Ziel-Elements (int oder str).
-                             Bei int wird automatisch auf 3 Stellen formatiert (1 -> "001")
+                             Bei int wird auf die ID-Breite des Modells aufgefuellt (1 -> "001" bzw. "0001")
 
         Returns:
             Liste der Source-Element-IDs als int (typischerweise Data Objects)
@@ -1365,13 +1435,13 @@ class BPMNHierarchyNavigator:
 
         Args:
             s_bpmn_element_id: Die Element-ID (int oder str).
-                               Bei int wird automatisch auf 3 Stellen formatiert (1 -> "001")
+                               Bei int wird auf die ID-Breite des Modells aufgefuellt (1 -> "001" bzw. "0001")
             s_attribute_name: Der Attributname
 
         Returns:
             Der Attributwert oder None wenn nicht gefunden
         """
-        # ID formatieren (int -> "001")
+        # ID formatieren (int -> Text in der ID-Breite des Modells)
         s_bpmn_element_id = self._format_db_internal_id(s_bpmn_element_id)
 
         # Element-Info abrufen
@@ -1416,13 +1486,13 @@ class BPMNHierarchyNavigator:
 
         Args:
             s_bpmn_element_id: Die Element-ID (int oder str).
-                               Bei int wird automatisch auf 3 Stellen formatiert (1 -> "001")
+                               Bei int wird auf die ID-Breite des Modells aufgefuellt (1 -> "001" bzw. "0001")
             s_attribute_name: Der Attributname
 
         Returns:
             Der Wert im korrekten Python-Typ oder None
         """
-        # ID formatieren (int -> "001")
+        # ID formatieren (int -> Text in der ID-Breite des Modells)
         s_bpmn_element_id = self._format_db_internal_id(s_bpmn_element_id)
 
         # Element-Info abrufen
