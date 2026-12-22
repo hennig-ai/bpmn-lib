@@ -86,6 +86,14 @@ class AssociationInfo:
 
 
 @dataclass(frozen=True)
+class DataAssociationInfo:
+    """Informationen zu einer Data Association eines Elements (Aktivitaet oder Ereignis)."""
+
+    data_association_id: str  # bpmn_element_id der Data Association selbst
+    data_element_id: str      # das verbundene Datenelement (Data Object, Data Store, ...)
+
+
+@dataclass(frozen=True)
 class MessageDefinitionInfo:
     """Informationen zu einer Message Definition (Nachrichtentyp)."""
 
@@ -1478,6 +1486,101 @@ class BPMNHierarchyNavigator:
             return None
 
         return target_ids
+
+    def get_data_input_associations(self, bpmn_element_id: Union[str, int]) -> List[DataAssociationInfo]:
+        """
+        Gibt die Data Input Associations eines Elements zurueck: Data Associations,
+        deren Ziel das Element ist. Datenelement ist jeweils die Quelle.
+
+        Anders als get_data_inputs() liefert die Methode die ID der Association selbst
+        mit - der XML-Export braucht sie als id-Attribut, sonst kann kein Diagramm die
+        Verbindung referenzieren.
+
+        Args:
+            bpmn_element_id: ID des Elements (int oder str).
+                             Bei int wird auf die ID-Breite des Modells aufgefuellt (1 -> "001" bzw. "0001")
+
+        Returns:
+            Liste von DataAssociationInfo in Tabellenreihenfolge, leer wenn es keine gibt
+
+        Raises:
+            Exception: Wenn die data_association Tabelle nicht verfuegbar ist
+        """
+        return self._get_data_associations(bpmn_element_id, "target_bpmn_element_id", "source_bpmn_element_id")
+
+    def get_data_output_associations(self, bpmn_element_id: Union[str, int]) -> List[DataAssociationInfo]:
+        """
+        Gibt die Data Output Associations eines Elements zurueck: Data Associations,
+        deren Quelle das Element ist. Datenelement ist jeweils das Ziel.
+
+        Args:
+            bpmn_element_id: ID des Elements (int oder str).
+                             Bei int wird auf die ID-Breite des Modells aufgefuellt (1 -> "001" bzw. "0001")
+
+        Returns:
+            Liste von DataAssociationInfo in Tabellenreihenfolge, leer wenn es keine gibt
+
+        Raises:
+            Exception: Wenn die data_association Tabelle nicht verfuegbar ist
+        """
+        return self._get_data_associations(bpmn_element_id, "source_bpmn_element_id", "target_bpmn_element_id")
+
+    def _get_data_associations(
+        self, bpmn_element_id: Union[str, int], s_element_column: str, s_data_column: str
+    ) -> List[DataAssociationInfo]:
+        """Liest die Data Associations, in denen das Element in s_element_column steht."""
+        s_bpmn_element_id = self._format_db_internal_id(bpmn_element_id)
+        # get_table() raises via log_and_raise() if table doesn't exist
+        data_table = self.m_database.get_table(TBL_DATA_ASSOCIATION)
+
+        condition = ConditionEquals(s_element_column, s_bpmn_element_id)
+        iterator = data_table.create_iterator(True, condition)
+
+        associations: List[DataAssociationInfo] = []
+        while not iterator.is_empty():
+            associations.append(DataAssociationInfo(
+                data_association_id=iterator.value("bpmn_element_id"),
+                data_element_id=iterator.value(s_data_column),
+            ))
+            iterator.pp()
+
+        return associations
+
+    def get_lane_of_element(self, bpmn_element_id: Union[str, int]) -> Optional[str]:
+        """
+        Gibt die Lane zurueck, der ein Element zugeordnet ist (Tabelle lane_element).
+
+        Args:
+            bpmn_element_id: ID des Elements (int oder str).
+                             Bei int wird auf die ID-Breite des Modells aufgefuellt (1 -> "001" bzw. "0001")
+
+        Returns:
+            bpmn_element_id der Lane, oder None wenn das Element keiner Lane zugeordnet ist
+
+        Raises:
+            ValueError: Wenn das Element mehreren Lanes zugeordnet ist. Wie bei der
+                Pool-Ermittlung wird eine mehrdeutige Zuordnung nicht still aufgeloest.
+        """
+        s_bpmn_element_id = self._format_db_internal_id(bpmn_element_id)
+        # get_table() raises via log_and_raise() if table doesn't exist
+        lane_element_table = self.m_database.get_table(TBL_LANE_ELEMENT)
+
+        condition = ConditionEquals("bpmn_element_id", s_bpmn_element_id)
+        iterator = lane_element_table.create_iterator(True, condition)
+
+        lane_ids: List[str] = []
+        while not iterator.is_empty():
+            lane_ids.append(str(iterator.value("lane_bpmn_element_id")))
+            iterator.pp()
+
+        if len(lane_ids) == 0:
+            return None
+        if len(lane_ids) > 1:
+            log_and_raise(ValueError(
+                f"Lane von Element '{s_bpmn_element_id}' ist mehrdeutig: es ist den Lanes "
+                f"{lane_ids} zugeordnet"
+            ))
+        return lane_ids[0]
 
     def get_element_info(self, s_bpmn_element_id: str) -> Optional[Dict[str, Any]]:
         """Gibt Element-Info für eine Element-ID zurück."""

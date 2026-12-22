@@ -49,8 +49,11 @@ def create_navigator(
         BPMNHierarchyNavigator für Navigation durch die Prozessbeschreibung
 
     Raises:
+        BPMNValidationError: Bei jedem Fehler im Modell (nach Schreiben des Reports):
+            Struktur der Modelldatei (z.B. unterbrochene Tabelle), Constraints
+            (Schluessel, NOT NULL, Wertebereiche), Element-Hierarchie, Regelkatalog
         ValueError: Wenn Dateien nicht existieren
-        Exception: Bei Validierungsfehlern (nach Schreiben des Reports)
+        Exception: Bei Fehlern in Schema-, Hierarchie- oder Regeldateien (Systemfehler)
     """
     # log_msg(f"Navigator-Factory: Starte Aufbau aus {skill_dir}, {data_file}")
 
@@ -74,8 +77,14 @@ def create_navigator(
     schema_doc = MarkdownDocument()
     schema_doc.load_from_file(schema_file)
 
+    # Die Modelldatei ist Teil des Modells: kann basic_framework sie nicht lesen (z.B. eine
+    # durch eine Leerzeile unterbrochene Tabelle), ist das ein Modellfehler, kein Systemfehler
     data_doc = MarkdownDocument()
-    data_doc.load_from_file(data_file)
+    try:
+        data_doc.load_from_file(data_file)
+        data_dict = data_doc.create_table_dictionary()
+    except ValueError as parse_error:
+        log_and_raise(BPMNValidationError(f"Modelldatei {data_file} ist nicht lesbar: {parse_error}"))
 
     hierarchy_doc = MarkdownDocument()
     hierarchy_doc.load_from_file(hierarchy_file)
@@ -85,13 +94,27 @@ def create_navigator(
     parser = DatabaseSchemaParser()
     schema = parser.parse_documents(val_result, schema_doc, schema_name)
 
+    # Fehler im Schema sind Systemfehler, keine Modellfehler. Sie landen im selben
+    # ValidationResult wie die Constraint-Fehler des Modells und werden deshalb hier,
+    # vor dem Laden der Daten, getrennt gemeldet.
+    if val_result.has_errors():
+        if report_target is not None:
+            filepath = val_result.write_report(report_target, "validation_schema")
+            if filepath is not None:
+                log_and_raise(
+                    f"Schema-Validierung ({schema_file}) fehlgeschlagen: {val_result.count()} Fehler. "
+                    f"Details siehe: {filepath}"
+                )
+        log_and_raise(
+            f"Schema-Validierung ({schema_file}) fehlgeschlagen: {val_result.count()} Fehler."
+        )
+
     # 3. Datenbank aufbauen
     log_msg("3. Baue Datenbank auf...")
     builder = DatabaseBuilder(schema, val_result)
 
     # 4. Daten laden
     log_msg("4. Lade Daten...")
-    data_dict = data_doc.create_table_dictionary()
     builder.load_all_data(data_dict)
 
     # 5. Constraints validieren
@@ -103,13 +126,13 @@ def create_navigator(
         if report_target is not None:
             filepath = val_result.write_report(report_target, "validation_constraints")
             if filepath is not None:
-                log_and_raise(
+                log_and_raise(BPMNValidationError(
                     f"Constraint-Validierung fehlgeschlagen: {val_result.count()} Fehler. "
                     f"Details siehe: {filepath}"
-                )
-        log_and_raise(
+                ))
+        log_and_raise(BPMNValidationError(
             f"Constraint-Validierung fehlgeschlagen: {val_result.count()} Fehler."
-        )
+        ))
 
     # 7. Indizes erstellen
     log_msg("7. Erstelle Indizes...")
@@ -128,13 +151,13 @@ def create_navigator(
         if report_target is not None:
             filepath = val_result.write_report(report_target, "validation_navigator")
             if filepath is not None:
-                log_and_raise(
+                log_and_raise(BPMNValidationError(
                     f"Navigator-Validierung fehlgeschlagen: {val_result.count()} Fehler. "
                     f"Details siehe: {filepath}"
-                )
-        log_and_raise(
+                ))
+        log_and_raise(BPMNValidationError(
             f"Navigator-Validierung fehlgeschlagen: {val_result.count()} Fehler."
-        )
+        ))
 
     # BPMN-Regelvalidierung
     # D.8: val_result.clear() vor BPMN-Validierung

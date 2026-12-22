@@ -15,6 +15,8 @@ RESOLVER_ARITY: Dict[str, int] = {
     "EXPECTED_MESSAGE_OF": 1,
     "POOL_MESSAGE_FLOW_COUNT": 1,
     "COLLABORATION_POOL_COUNT": 1,
+    # The lane an element is assigned to (lane_element), or null
+    "LANE_OF": 1,
 }
 
 # Element references accepted as a resolver argument.
@@ -31,6 +33,9 @@ FLOW_SET_NAMES: List[str] = [
     "message_event_definitions",
     # Associations the element takes part in, as source or target (each counted once)
     "associations",
+    # Data associations into the element (data input) and out of it (data output)
+    "data_input_associations",
+    "data_output_associations",
 ]
 
 

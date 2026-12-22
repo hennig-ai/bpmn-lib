@@ -1,5 +1,34 @@
 # Changelog
 
+## 5.2.0 - 2026-12-22
+
+### Changed
+
+- **Every error in the model is raised as `BPMNValidationError`**, not only rule
+  violations. `create_navigator()` now also raises it when the model file cannot be
+  parsed (e.g. a table interrupted by a blank line), when constraints fail (keys,
+  NOT NULL, value domains), and when the element hierarchy is inconsistent
+  (`ValidationResult.check_validation()`). Callers that told rule violations from other
+  errors by the exception type — such as the bpmn-modeling skill, which reported the
+  others as "System error" — now see all model errors as validation errors.
+- Errors in the schema file are reported right after parsing it, as a generic exception
+  ("Schema-Validierung … fehlgeschlagen"), before the model is loaded. Before, they
+  surfaced together with the model's constraint errors.
+- `BPMNValidationError` lives in `bpmn_lib.exceptions`, so that the navigator can raise
+  it; `bpmn_lib.validation.BPMNValidationError` re-exports it unchanged.
+- Requires basic-framework 4: its parser rejects interrupted tables instead of losing
+  their rows. The line count in `build_rule_store()` remains for the one loss the parser
+  still only warns about, a table without a heading.
+
+### Added
+
+- Navigator: `get_data_input_associations()` and `get_data_output_associations()` return
+  the data associations of an element as `DataAssociationInfo`, with the association's
+  own id — needed to write it as XML id. `get_lane_of_element()` returns the lane an
+  element is assigned to (ambiguous assignment raises, like the pool lookup).
+- Rule language: the sets `data_input_associations` and `data_output_associations`, and
+  the resolver `LANE_OF(...)`.
+
 ## 5.1.0 - 2026-12-22
 
 ### Added

@@ -414,9 +414,12 @@ class TestRuleStoreSchemaValidation:
 class TestBuildRuleStoreRejectsLostTables:
     """A rule table interrupted between its rows must fail loading, not lose rules.
 
-    MarkdownDocument reads such a file as two tables under the same heading and keeps
-    only the first one; before this check the rules after the interruption were
-    dropped without an error (TAN-011 and TAN-012 in the bpmn-modeling skill).
+    Up to basic-framework 3.x, MarkdownDocument read such a file as two tables under the
+    same heading and kept only the first one, so the rules after the interruption were
+    dropped without an error (TAN-011 and TAN-012 in the bpmn-modeling skill). Since
+    basic-framework 4.0.0 the parser itself rejects the interrupted table. The line count
+    in build_rule_store() remains for the one loss the parser still only warns about: a
+    table without a heading.
     """
 
     _HEADER = """| rule_id | element_type | subtype | assertion | where_clause | level | message_template |
@@ -432,7 +435,7 @@ class TestBuildRuleStoreRejectsLostTables:
 | END-001 | event | end | COUNT(incoming_flows) >= 1 | | basic | m3 |
 """
         (tmp_path / "split_rules.md").write_text(content, encoding="utf-8")
-        with pytest.raises(ValueError, match="has 3 table lines, but only 2 were loaded"):
+        with pytest.raises(ValueError, match="Zeile 9: Tabellenzeile ohne Tabellenkopf"):
             build_rule_store(str(tmp_path), mock_navigator_with_schema)
 
     def test_comment_between_rows_with_two_rows_after_raises(self, tmp_path: Path, mock_navigator_with_schema: MagicMock):
@@ -447,7 +450,20 @@ class TestBuildRuleStoreRejectsLostTables:
 | END-002 | event | end | COUNT(outgoing_flows) == 0 | | basic | m4 |
 """
         (tmp_path / "split_rules.md").write_text(content, encoding="utf-8")
-        with pytest.raises(ValueError, match="has 4 table lines, but only 2 were loaded"):
+        with pytest.raises(ValueError, match="Zeile 10: Tabellenzeile ohne Tabellenkopf"):
+            build_rule_store(str(tmp_path), mock_navigator_with_schema)
+
+    def test_table_without_heading_raises(self, tmp_path: Path, mock_navigator_with_schema: MagicMock):
+        # Since basic-framework 4.0.0 the parser itself rejects a table above the
+        # first heading, before the line count gets to see it.
+        content = self._HEADER + """| SRT-001 | event | start | COUNT(outgoing_flows) >= 1 | | basic | m1 |
+
+# Rules
+
+""" + self._HEADER + """| END-001 | event | end | COUNT(incoming_flows) >= 1 | | basic | m3 |
+"""
+        (tmp_path / "rules.md").write_text(content, encoding="utf-8")
+        with pytest.raises(ValueError, match="Zeile 1: Tabelle ohne Ueberschrift"):
             build_rule_store(str(tmp_path), mock_navigator_with_schema)
 
     def test_table_lines_in_a_code_fence_do_not_count(self, tmp_path: Path, mock_navigator_with_schema: MagicMock):
