@@ -38,6 +38,7 @@ _ITEM_ID_ATTRIBUTES: List[str] = [
     "sequence_flow_id",
     "message_flow_id",
     "message_event_definition_id",
+    "association_id",
 ]
 
 
@@ -201,10 +202,12 @@ class BPMNRuleEngine:
     def _get_flows(self, element_id: str, flow_name: str) -> List[Any]:
         """Get the named collection of an element, by name.
 
-        Besides the two sequence flow directions this covers message flows and the
-        message_event_definition of an event. The latter is not a flow at all — it
-        is exposed here as a list of 0 or 1 entries so that rules can state its
-        presence or absence with the same COUNT(...) syntax.
+        Besides the two sequence flow directions this covers message flows, the
+        associations an element takes part in, and the message_event_definition of an
+        event. The latter is not a flow at all — it is exposed here as a list of 0 or 1
+        entries so that rules can state its presence or absence with the same COUNT(...)
+        syntax. Associations have no direction that matters for membership, so a single
+        set holds those with the element as source and those with it as target.
         """
         if flow_name == "outgoing_flows":
             return self._navigator.get_outgoing_sequence_flows(element_id)
@@ -216,6 +219,8 @@ class BPMNRuleEngine:
             return self._navigator.get_incoming_message_flows(element_id)
         if flow_name == "message_event_definitions":
             return self._navigator.get_message_event_definitions(element_id)
+        if flow_name == "associations":
+            return self._navigator.get_associations(element_id)
         log_and_raise(ValueError(f"Unknown flow direction: '{flow_name}'"))
 
     def _item_identifier(self, flow_info: Any) -> str:

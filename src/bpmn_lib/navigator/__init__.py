@@ -6,6 +6,7 @@ from bpmn_lib.navigator.bpmn_hierarchy_navigator import (
     OutgoingSequenceFlowInfo,
     IncomingMessageFlowInfo,
     OutgoingMessageFlowInfo,
+    AssociationInfo,
     MessageDefinitionInfo,
     MessageEventDefinitionInfo,
 )
@@ -17,6 +18,7 @@ __all__ = [
     "OutgoingSequenceFlowInfo",
     "IncomingMessageFlowInfo",
     "OutgoingMessageFlowInfo",
+    "AssociationInfo",
     "MessageDefinitionInfo",
     "MessageEventDefinitionInfo",
     "create_navigator",

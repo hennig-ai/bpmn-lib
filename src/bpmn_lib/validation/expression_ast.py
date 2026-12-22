@@ -29,6 +29,8 @@ FLOW_SET_NAMES: List[str] = [
     "incoming_message_flows",
     "outgoing_message_flows",
     "message_event_definitions",
+    # Associations the element takes part in, as source or target (each counted once)
+    "associations",
 ]
 
 

@@ -3,6 +3,7 @@
 import os
 import pytest
 from pathlib import Path
+from typing import List
 from unittest.mock import MagicMock
 
 from bpmn_lib.validation.rule_store import build_rule_store
@@ -408,3 +409,79 @@ class TestRuleStoreSchemaValidation:
         assert iterator.value("rule_id") == "FLO-001"
         assert iterator.value("element_type") == "flow_object"
         assert iterator.value("subtype") == "any_value"
+
+
+class TestBuildRuleStoreRejectsLostTables:
+    """A rule table interrupted between its rows must fail loading, not lose rules.
+
+    MarkdownDocument reads such a file as two tables under the same heading and keeps
+    only the first one; before this check the rules after the interruption were
+    dropped without an error (TAN-011 and TAN-012 in the bpmn-modeling skill).
+    """
+
+    _HEADER = """| rule_id | element_type | subtype | assertion | where_clause | level | message_template |
+|---------|-------------|---------|-----------|-------------|-------|-----------------|
+"""
+
+    def test_comment_between_rows_with_one_row_after_raises(self, tmp_path: Path, mock_navigator_with_schema: MagicMock):
+        # A single row after the interruption is not even a table for the parser.
+        content = "# Split Rules\n\n" + self._HEADER + """| SRT-001 | event | start | COUNT(outgoing_flows) >= 1 | | basic | m1 |
+<!-- SRT-002 deactivated until its resolver exists:
+| SRT-002 | event | start | COUNT(incoming_flows) == 0 | | basic | m2 |
+-->
+| END-001 | event | end | COUNT(incoming_flows) >= 1 | | basic | m3 |
+"""
+        (tmp_path / "split_rules.md").write_text(content, encoding="utf-8")
+        with pytest.raises(ValueError, match="has 3 table lines, but only 2 were loaded"):
+            build_rule_store(str(tmp_path), mock_navigator_with_schema)
+
+    def test_comment_between_rows_with_two_rows_after_raises(self, tmp_path: Path, mock_navigator_with_schema: MagicMock):
+        # Two rows after the interruption form a second table under the same heading,
+        # which the table dictionary drops (the TAN-011/TAN-012 case).
+        content = "# Split Rules\n\n" + self._HEADER + """| SRT-001 | event | start | COUNT(outgoing_flows) >= 1 | | basic | m1 |
+<!-- SRT-002 deactivated until its resolver exists,
+     explained over several lines:
+| SRT-002 | event | start | COUNT(incoming_flows) == 0 | | basic | m2 |
+-->
+| END-001 | event | end | COUNT(incoming_flows) >= 1 | | basic | m3 |
+| END-002 | event | end | COUNT(outgoing_flows) == 0 | | basic | m4 |
+"""
+        (tmp_path / "split_rules.md").write_text(content, encoding="utf-8")
+        with pytest.raises(ValueError, match="has 4 table lines, but only 2 were loaded"):
+            build_rule_store(str(tmp_path), mock_navigator_with_schema)
+
+    def test_table_lines_in_a_code_fence_do_not_count(self, tmp_path: Path, mock_navigator_with_schema: MagicMock):
+        content = "# Rules\n\n" + self._HEADER + """| SRT-001 | event | start | COUNT(outgoing_flows) >= 1 | | basic | m1 |
+
+## Notes
+
+```
+| an | example | table | in | a | code | block |
+```
+"""
+        (tmp_path / "rules.md").write_text(content, encoding="utf-8")
+        store = build_rule_store(str(tmp_path), mock_navigator_with_schema)
+        assert store.create_iterator().value("rule_id") == "SRT-001"
+
+    def test_comment_below_the_table_loads_every_rule(self, tmp_path: Path, mock_navigator_with_schema: MagicMock):
+        content = "# Rules\n\n" + self._HEADER + """| SRT-001 | event | start | COUNT(outgoing_flows) >= 1 | | basic | m1 |
+| END-001 | event | end | COUNT(incoming_flows) >= 1 | | basic | m3 |
+
+---
+
+<!-- SRT-002 deactivated until its resolver exists:
+| SRT-002 | event | start | COUNT(incoming_flows) == 0 | | basic | m2 |
+-->
+
+## Notes
+
+Text below the table.
+"""
+        (tmp_path / "rules.md").write_text(content, encoding="utf-8")
+        store = build_rule_store(str(tmp_path), mock_navigator_with_schema)
+        rule_ids: List[str] = []
+        iterator = store.create_iterator()
+        while not iterator.is_empty():
+            rule_ids.append(str(iterator.value("rule_id")))
+            iterator.pp()
+        assert rule_ids == ["SRT-001", "END-001"]

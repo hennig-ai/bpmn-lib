@@ -28,6 +28,7 @@ from bpmn_lib.navigator.bpmn_constants import (
     TBL_SEQUENCE_FLOW,
     TBL_MESSAGE_FLOW,
     TBL_DATA_ASSOCIATION,
+    TBL_ASSOCIATION,
     TBL_POOL,
     TBL_LANE,
     TBL_LANE_ELEMENT,
@@ -72,6 +73,16 @@ class IncomingMessageFlowInfo:
     message_flow_id: str
     source_element_id: str
     message_definition_id: Optional[str]
+
+
+@dataclass(frozen=True)
+class AssociationInfo:
+    """Informationen zu einer Association, an der ein Element als Quelle oder Ziel beteiligt ist."""
+
+    association_id: str
+    source_element_id: str
+    target_element_id: str
+    association_direction: Optional[str]
 
 
 @dataclass(frozen=True)
@@ -904,6 +915,52 @@ class BPMNHierarchyNavigator:
             iterator.pp()
 
         return incoming_flows
+
+    def get_associations(self, bpmn_element_id: Union[str, int]) -> List[AssociationInfo]:
+        """
+        Gibt alle Associations zurueck, deren Quelle oder Ziel das Element ist.
+
+        Eine Association verbindet ein Artefakt (z.B. eine Text Annotation) mit einem
+        anderen Element. Fuer die Zugehoerigkeit ist ihre Richtung unerheblich: gezaehlt
+        wird jede Association, an der das Element beteiligt ist. Jede kommt genau einmal
+        vor, auch wenn Quelle und Ziel dasselbe Element sind. Die Reihenfolge folgt der
+        Tabelle.
+
+        Args:
+            bpmn_element_id: ID des Elements (int oder str).
+                             Bei int wird auf die ID-Breite des Modells aufgefuellt (1 -> "001" bzw. "0001")
+
+        Returns:
+            Liste von AssociationInfo mit:
+            - association_id: bpmn_element_id der Association
+            - source_element_id / target_element_id: die verbundenen Elemente
+            - association_direction: Richtung laut Modell (kann None sein)
+            Leere Liste, wenn das Element an keiner Association beteiligt ist
+
+        Raises:
+            Exception: Wenn die association Tabelle nicht verfuegbar ist
+        """
+        s_bpmn_element_id = self._format_db_internal_id(bpmn_element_id)
+        # get_table() raises via log_and_raise() if table doesn't exist
+        association_table = self.m_database.get_table(TBL_ASSOCIATION)
+
+        # Ein Durchlauf statt je einer Abfrage fuer Quelle und Ziel: so kommt eine
+        # Association, deren Quelle und Ziel das Element sind, nur einmal vor
+        associations: List[AssociationInfo] = []
+        iterator = association_table.create_iterator()
+        while not iterator.is_empty():
+            s_source: str = str(iterator.value("source_bpmn_element_id"))
+            s_target: str = str(iterator.value("target_bpmn_element_id"))
+            if s_source == s_bpmn_element_id or s_target == s_bpmn_element_id:
+                associations.append(AssociationInfo(
+                    association_id=iterator.value("bpmn_element_id"),
+                    source_element_id=s_source,
+                    target_element_id=s_target,
+                    association_direction=iterator.value("association_direction"),
+                ))
+            iterator.pp()
+
+        return associations
 
     def get_message_definition(self, message_definition_id: Union[str, int]) -> MessageDefinitionInfo:
         """

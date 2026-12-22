@@ -2,7 +2,21 @@
 
 ## 5.1.0 - 2026-12-22
 
+### Added
+
+- Rule language: the set `associations` — the associations an element takes part in,
+  as source or target, each counted once. Rules use it like the other sets:
+  `COUNT(associations) >= 1`, `FOR_EACH associations: …`, `EXISTS associations: …`.
+  Backed by the new navigator method `get_associations()` returning `AssociationInfo`.
+
 ### Changed
+
+- Loading the rule catalogue fails when a rule file has table lines that do not
+  arrive as a table header or row. Before, a rule table interrupted between its rows
+  (e.g. by an HTML comment) lost every rule after the interruption without an error:
+  `MarkdownDocument` read the rest as a second table under the same heading, which
+  `create_table_dictionary()` drops with a log warning, or — for a single row — as
+  text. Lines inside HTML comments and code fences, and separator lines, do not count.
 
 - Ids passed as `int` to the navigator are padded to the id width of the loaded model
   instead of always to three digits. New models write their ids with four digits
