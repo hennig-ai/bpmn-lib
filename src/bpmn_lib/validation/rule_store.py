@@ -1,5 +1,6 @@
 """Rule store builder — loads and validates BPMN validation rules from Markdown files."""
 
+import re
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -15,6 +16,9 @@ from bpmn_lib.validation.expression_parser import ExpressionParser
 _REQUIRED_COLUMNS: List[str] = [
     "rule_id", "element_type", "subtype", "assertion", "where_clause", "level", "message_template",
 ]
+
+# A Markdown table separator line, e.g. |---|:---:|----|
+_SEPARATOR_LINE = re.compile(r"^\|(\s*:?-+:?\s*\|)+\s*$")
 
 
 def build_rule_store(rules_dir: str, navigator: BPMNHierarchyNavigator) -> AbstractContainer:
@@ -44,6 +48,7 @@ def build_rule_store(rules_dir: str, navigator: BPMNHierarchyNavigator) -> Abstr
         doc.load_from_file(str(md_file))
 
         table_dict = doc.create_table_dictionary()
+        _validate_no_table_line_lost(md_file, table_dict)
 
         for _, source_container in table_dict.items():
             # Validate required columns exist
@@ -68,6 +73,67 @@ def build_rule_store(rules_dir: str, navigator: BPMNHierarchyNavigator) -> Abstr
 
     log_msg(f"Rule store geladen: {_count_rows(merged_container)} Regeln aus {len(md_files)} Dateien.")
     return merged_container
+
+
+def _validate_no_table_line_lost(md_file: Path, table_dict: Dict[str, ContainerInMemory]) -> None:
+    """Fail when not every table line of a rule file arrives as a header or a row.
+
+    A rule table interrupted between its rows (e.g. by an HTML comment or a text line)
+    falls apart for MarkdownDocument, and the rules after the interruption are lost
+    without an error:
+    - Two or more lines after the interruption form a second table under the same
+      heading, which create_table_dictionary() drops with a mere log warning.
+    - A single line after the interruption is not a table at all and is read as text.
+    Counting table lines catches both: every line of the file that starts with '|'
+    (separator lines aside, and outside HTML comments and code fences) must arrive as
+    the header or a row of a loaded table.
+    """
+    n_text_lines: int = _count_table_lines(md_file)
+    n_loaded_lines: int = sum(1 + _count_rows(container) for container in table_dict.values())
+
+    if n_text_lines != n_loaded_lines:
+        log_and_raise(ValueError(
+            f"Rule file {md_file} has {n_text_lines} table lines, but only "
+            f"{n_loaded_lines} were loaded as table headers and rows "
+            f"(tables: {list(table_dict.keys())}). Part of a rule table was not read, "
+            f"and its rules would be lost — typically because a comment or a text line "
+            f"interrupts the table. Put comments and text above or below a rule table, "
+            f"never between its rows."
+        ))
+
+
+def _count_table_lines(md_file: Path) -> int:
+    """Count the lines of a Markdown file that are table headers or rows.
+
+    Lines inside HTML comments and code fences do not count, nor do separator lines
+    such as |---|---|. A deactivated rule kept as a comment below its table therefore
+    is no table line.
+    """
+    n_lines: int = 0
+    in_comment: bool = False
+    in_fence: bool = False
+
+    for raw_line in md_file.read_text(encoding="utf-8").splitlines():
+        line: str = raw_line.strip()
+
+        if in_comment:
+            if "-->" in line:
+                in_comment = False
+            continue
+        if line.startswith("```"):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        if line.startswith("<!--"):
+            if "-->" not in line[4:]:
+                in_comment = True
+            continue
+
+        if line.startswith("|") and not _SEPARATOR_LINE.match(line):
+            n_lines += 1
+
+    return n_lines
 
 
 def _validate_columns(container: AbstractContainer, file_path: str) -> None:

@@ -29,6 +29,7 @@ TBL_GATEWAY = "gateway"
 TBL_SEQUENCE_FLOW = "sequence_flow"
 TBL_MESSAGE_FLOW = "message_flow"
 TBL_DATA_ASSOCIATION = "data_association"
+TBL_ASSOCIATION = "association"
 
 # Swimlane-Tabellen
 TBL_POOL = "pool"
