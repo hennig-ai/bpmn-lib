@@ -9,8 +9,9 @@ The second one is the point of the model. A rule that selects no element reports
 success without having looked at anything; before this model existed, 15 of 48 rules
 were in exactly that state.
 
-The rule catalogue and the schema live in the bpmn-modeling skill repository. Set
-BPMN_METADATA_DIR to its `references` directory; the tests skip when it is absent.
+The rule catalogue and the schema live in the bpmn-modeling skill repository, in
+`skills/bpmn-modeling/references` since the repository holds two skills (5.0.0). Set
+BPMN_METADATA_DIR to that directory; the tests skip when it is absent.
 """
 
 import os
@@ -24,7 +25,7 @@ from bpmn_lib.utils.validation_result import ValidationResult
 from bpmn_lib.validation.rule_engine import BPMNRuleEngine
 from bpmn_lib.validation.rule_store import build_rule_store
 
-_DEFAULT_METADATA_DIR = r"C:\MyData\enviroments\skills\bpmn-modeling\references"
+_DEFAULT_METADATA_DIR = r"C:\MyData\enviroments\skills\bpmn-modeling\skills\bpmn-modeling\references"
 
 _EXAMPLE_MODEL = Path(__file__).parent.parent.parent / "examples" / "bpmn-rule-coverage-example.md"
 

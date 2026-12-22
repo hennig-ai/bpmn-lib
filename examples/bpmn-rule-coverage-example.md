@@ -114,7 +114,7 @@ Association.
 | 035 | Quote Flow | Message flow carrying the quote | message_flow |
 | 036 | Cancellation Flow | Message flow carrying the cancellation | message_flow |
 | 037 | Confirmation Flow | Message flow carrying the order confirmation | message_flow |
-| 038 | Preparation Note | Annotation on how the order is assembled | text_annotation |
+| 038 |  | Annotation on how the order is assembled | text_annotation |
 | 039 | Note to Prepare Order | Connects the note with the preparation task | association |
 | 040 | Order Data | Order payload read while the order is prepared | data_object |
 | 041 | Order Data to Prepare Order | Data flow from the order data into the preparation | data_association |
