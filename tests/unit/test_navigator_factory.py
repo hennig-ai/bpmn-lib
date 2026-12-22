@@ -135,11 +135,45 @@ class TestCreateNavigatorRaisesBPMNValidationError:
     @patch("bpmn_lib.navigator.navigator_factory.DatabaseSchemaParser")
     @patch("bpmn_lib.navigator.navigator_factory.DatabaseBuilder")
     @patch("bpmn_lib.navigator.navigator_factory.BPMNHierarchyNavigator")
-    def test_constraint_failure_does_not_raise_bpmn_validation_error(
+    def test_constraint_failure_raises_bpmn_validation_error(
         self, mock_nav_cls, mock_builder_cls, mock_parser_cls, mock_md_cls,
         mock_validate_file,
     ) -> None:
-        """Constraint validation failures raise generic Exception, not BPMNValidationError."""
+        """A constraint violation (key, NOT NULL, value domain) is an error in the model.
+
+        Up to 5.1 it was raised as a generic Exception, and callers such as the
+        bpmn-modeling skill reported it as a system error.
+        """
+        from bpmn_lib.utils.validation_result import ValidationResult
+
+        mock_val_result = MagicMock(spec=ValidationResult)
+        # First check after the schema: clean; second check after the constraints: errors
+        mock_val_result.has_errors.side_effect = [False, True]
+        mock_val_result.count.return_value = 1
+        mock_val_result.write_report.return_value = None
+
+        with patch("bpmn_lib.navigator.navigator_factory.ValidationResult", return_value=mock_val_result):
+            mock_builder_cls.return_value = MagicMock()
+            mock_parser_cls.return_value = MagicMock()
+
+            from bpmn_lib.navigator.navigator_factory import create_navigator
+
+            with pytest.raises(BPMNValidationError, match="Constraint-Validierung fehlgeschlagen"):
+                create_navigator(
+                    skill_dir="dummy_skill_dir", data_file="d.md",
+                    validation_level="basic",
+                )
+
+    @patch("bpmn_lib.navigator.navigator_factory._validate_file_exists")
+    @patch("bpmn_lib.navigator.navigator_factory.MarkdownDocument")
+    @patch("bpmn_lib.navigator.navigator_factory.DatabaseSchemaParser")
+    @patch("bpmn_lib.navigator.navigator_factory.DatabaseBuilder")
+    @patch("bpmn_lib.navigator.navigator_factory.BPMNHierarchyNavigator")
+    def test_schema_failure_is_not_a_model_error(
+        self, mock_nav_cls, mock_builder_cls, mock_parser_cls, mock_md_cls,
+        mock_validate_file,
+    ) -> None:
+        """Errors in the schema file are a system error, not BPMNValidationError."""
         from bpmn_lib.utils.validation_result import ValidationResult
 
         mock_val_result = MagicMock(spec=ValidationResult)
@@ -153,13 +187,35 @@ class TestCreateNavigatorRaisesBPMNValidationError:
 
             from bpmn_lib.navigator.navigator_factory import create_navigator
 
-            with pytest.raises(Exception, match="Constraint-Validierung fehlgeschlagen") as exc_info:
+            with pytest.raises(Exception, match="Schema-Validierung") as exc_info:
                 create_navigator(
                     skill_dir="dummy_skill_dir", data_file="d.md",
                     validation_level="basic",
                 )
 
             assert not isinstance(exc_info.value, BPMNValidationError)
+            # The model's data was never loaded
+            mock_builder_cls.return_value.load_all_data.assert_not_called()
+
+    @patch("bpmn_lib.navigator.navigator_factory._validate_file_exists")
+    @patch("bpmn_lib.navigator.navigator_factory.MarkdownDocument")
+    def test_unreadable_model_file_raises_bpmn_validation_error(
+        self, mock_md_cls, mock_validate_file,
+    ) -> None:
+        """A model file basic_framework cannot parse (e.g. an interrupted table) is a model error."""
+        def load_from_file(path: str) -> None:
+            if path == "d.md":
+                raise ValueError("Zeile 7: Tabellenzeile ohne Tabellenkopf")
+
+        mock_md_cls.return_value.load_from_file.side_effect = load_from_file
+
+        from bpmn_lib.navigator.navigator_factory import create_navigator
+
+        with pytest.raises(BPMNValidationError, match="Modelldatei d.md ist nicht lesbar: Zeile 7"):
+            create_navigator(
+                skill_dir="dummy_skill_dir", data_file="d.md",
+                validation_level="basic",
+            )
 
 
 class TestValidationInitExports:

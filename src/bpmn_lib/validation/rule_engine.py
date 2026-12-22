@@ -39,6 +39,7 @@ _ITEM_ID_ATTRIBUTES: List[str] = [
     "message_flow_id",
     "message_event_definition_id",
     "association_id",
+    "data_association_id",
 ]
 
 
@@ -221,6 +222,10 @@ class BPMNRuleEngine:
             return self._navigator.get_message_event_definitions(element_id)
         if flow_name == "associations":
             return self._navigator.get_associations(element_id)
+        if flow_name == "data_input_associations":
+            return self._navigator.get_data_input_associations(element_id)
+        if flow_name == "data_output_associations":
+            return self._navigator.get_data_output_associations(element_id)
         log_and_raise(ValueError(f"Unknown flow direction: '{flow_name}'"))
 
     def _item_identifier(self, flow_info: Any) -> str:
@@ -433,6 +438,8 @@ class BPMNRuleEngine:
             return self._count_message_flows_of_pool(element_id)
         if resolver.function == "COLLABORATION_POOL_COUNT":
             return self._count_pools_in_collaboration_of(element_id)
+        if resolver.function == "LANE_OF":
+            return self._navigator.get_lane_of_element(element_id)
 
         log_and_raise(ValueError(f"Resolver '{resolver.function}' is not implemented"))
 

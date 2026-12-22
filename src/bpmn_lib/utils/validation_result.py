@@ -8,7 +8,8 @@ Uses Protocol/Hook pattern for extensibility.
 from datetime import datetime
 from pathlib import Path
 from typing import List, Protocol, Optional, TextIO, Union, runtime_checkable
-from basic_framework.proc_frame import log_msg
+from basic_framework.proc_frame import log_msg, log_and_raise
+from bpmn_lib.exceptions import BPMNValidationError
 
 
 @runtime_checkable
@@ -66,7 +67,11 @@ class ValidationResult:
     def check_validation(self) -> None:
         """
         Check validation and handle results.
-        Delegates to hook if present, otherwise just logs.
+        Delegates to hook if present, otherwise raises BPMNValidationError.
+
+        The collected messages describe errors in the model (the navigator calls this
+        after checking the element hierarchy), so they are raised as a model error, not
+        as a generic ValueError.
         """
         if self.count() == 0:
             # log_msg("Soweit keine Fehler in der Validierung gefunden", self)
@@ -78,7 +83,7 @@ class ValidationResult:
         else:
             # Default behavior: raise exception with all errors
             report = self.generate_validation_report()
-            raise ValueError(report)
+            log_and_raise(BPMNValidationError(report))
 
     def generate_validation_report(self) -> str:
         """Generate validation report as string."""
